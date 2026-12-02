@@ -19,6 +19,50 @@ if (thanksDisclosure && typeof thanksDisclosure.showModal === 'function') {
 }
 
 const theme = document.querySelector('[data-theme-toggle]');
+document.querySelectorAll('[data-open-dialog]').forEach(button => {
+    button.addEventListener('click', () => {
+        const dialog = document.getElementById(button.dataset.openDialog);
+        if (!dialog) return;
+        if (button.dataset.teamAction) {
+            dialog.querySelector('[data-delete-team-form]').action = button.dataset.teamAction;
+            dialog.querySelector('[data-delete-team-name]').textContent = button.dataset.teamName;
+        }
+        dialog.showModal();
+    });
+});
+document.querySelectorAll('[data-close-dialog]').forEach(button => {
+    button.addEventListener('click', () => button.closest('dialog').close());
+});
+document.querySelector('[data-reopen-dialog]')?.showModal();
+
+const teamForm = document.querySelector('[data-team-form]');
+if (teamForm) {
+    const picker = teamForm.querySelector('[data-roster-search]');
+    const classSelect = teamForm.querySelector('[data-team-class]');
+    const rows = [...teamForm.querySelectorAll('[data-student-row]')];
+    const roles = teamForm.querySelectorAll('[data-roster-role]');
+    const syncRoster = () => {
+        const query = picker.value.trim().toLocaleLowerCase();
+        const selected = new Set();
+        rows.forEach(row => {
+            const checkbox = row.querySelector('input');
+            checkbox.disabled = Boolean(classSelect?.value && classSelect.value !== row.dataset.class);
+            if (checkbox.disabled) checkbox.checked = false;
+            row.hidden = checkbox.disabled || !row.textContent.toLocaleLowerCase().includes(query);
+            if (checkbox.checked) selected.add(checkbox.value);
+        });
+        roles.forEach(role => {
+            [...role.options].forEach(option => {
+                option.disabled = Boolean(option.value && !selected.has(option.value));
+            });
+            if (role.value && !selected.has(role.value)) role.value = '';
+        });
+    };
+    picker.addEventListener('input', syncRoster);
+    teamForm.addEventListener('change', syncRoster);
+    syncRoster();
+}
+
 if (theme) {
     const root = document.documentElement;
     const syncTheme = () => {

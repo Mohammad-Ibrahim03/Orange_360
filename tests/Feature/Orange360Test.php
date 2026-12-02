@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Jobs\AnalyzeStudent;
+use App\Jobs\SendAccountInvitation;
 use App\Models\User;
+use App\Notifications\AccountInvitation;
 use App\Services\DemoBatch;
 use App\Services\Evaluation;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -278,6 +280,61 @@ class Orange360Test extends TestCase
         $this->post(route('admin.release'))->assertSessionHasNoErrors();
         $this->actingAs($student)->getJson(route('progress'))->assertJson(['released' => true, 'ownReady' => true]);
         $this->get(route('appreciation'))->assertOk();
+    }
+
+    public function test_coach_can_create_and_delete_teams_only_in_their_own_class(): void
+    {
+        $this->withoutVite();
+        $admin = $this->account('super_admin');
+        $coach = $this->account('coach', 'B');
+        $student = $this->account('student', 'B');
+        $outside = $this->account('student', 'A');
+        $project = DB::table('projects')->insertGetId(['name' => 'Project']);
+        $otherTeam = DB::table('teams')->insertGetId(['project_id' => $project, 'name' => 'Class A team', 'class_name' => 'A']);
+        $data = ['project_id' => $project, 'name' => 'Class B team', 'class_name' => 'A'];
+
+        $this->actingAs($admin)->get(route('admin', ['section' => 'projects']))->assertOk()
+            ->assertSeeInOrder(['إضافة مشروع', 'إضافة فريق', 'ربط عضو بفريق', 'استعراض المشاريع والفرق']);
+        $this->actingAs($coach)->get(route('teams.setup'))->assertOk()->assertSee($student->name)->assertDontSee($outside->name);
+        $this->post(route('teams.setup.store'), $data + ['students' => [$outside->id]])->assertSessionHasErrors('operation');
+        $this->post(route('teams.setup.store'), $data + ['students' => [$student->id], 'scrum_master' => $student->id])
+            ->assertSessionHasNoErrors();
+        $team = DB::table('teams')->where('class_name', 'B')->value('id');
+        $this->assertDatabaseHas('team_members', ['team_id' => $team, 'user_id' => $student->id, 'project_role' => 'scrum_master']);
+        $this->delete(route('teams.setup.destroy', $otherTeam))->assertForbidden();
+        DB::table('evaluation_rounds')->where('id', 1)->update(['status' => 'open']);
+        $this->delete(route('teams.setup.destroy', $team))->assertSessionHasErrors('operation');
+        DB::table('evaluation_rounds')->where('id', 1)->update(['status' => 'setup']);
+        $this->delete(route('teams.setup.destroy', $team))->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('teams', ['id' => $team]);
+        $this->assertDatabaseHas('users', ['id' => $student->id]);
+    }
+
+    public function test_invitation_batch_queues_invited_accounts_and_records_delivery_once(): void
+    {
+        $this->withoutVite();
+        Queue::fake();
+        Notification::fake();
+        config(['app.url' => 'http://localhost']);
+        $admin = $this->account('super_admin');
+        $coach = $this->account('coach', 'B');
+        $invited = User::factory()->create(['status' => 'invited', 'role' => 'student', 'class_name' => 'B']);
+        $this->actingAs($coach)->post(route('admin.accounts.invite'))->assertForbidden();
+        $this->actingAs($admin)->post(route('admin.accounts.invite'))->assertSessionHasErrors('operation');
+        Queue::assertNothingPushed();
+
+        $this->travel(1)->minutes();
+        config(['app.url' => 'https://training.example.test/feedback']);
+        $this->post(route('admin.accounts.invite'))->assertSessionHasNoErrors();
+        Queue::assertPushed(SendAccountInvitation::class, 1);
+        $job = Queue::pushed(SendAccountInvitation::class)->sole();
+        $this->assertSame($invited->id, $job->accountId);
+        $job->handle();
+        $job->handle();
+        $notification = Notification::sent($invited, AccountInvitation::class)->sole();
+        $this->assertStringStartsWith('https://training.example.test/feedback/account/reset/', $notification->toMail($invited)->actionUrl);
+        $this->assertNotNull($invited->refresh()->invitation_sent_at);
+        Notification::assertNothingSentTo($coach);
     }
 
     private function account(string $role, ?string $class = null): User

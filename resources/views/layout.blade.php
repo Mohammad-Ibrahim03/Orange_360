@@ -30,6 +30,7 @@
                 @endif
                 @if(\App\Services\Access::leads($viewer) || $viewer->role === 'coach')
                     <a href="{{ route('reports') }}" @if(request()->routeIs('reports*')) aria-current="page" @endif>الطلاب والتقارير</a>
+                    <a href="{{ route('teams.setup') }}" @if(request()->routeIs('teams.setup')) aria-current="page" @endif>الفرق</a>
                 @endif
                 @can('administration')
                     <a href="{{ route('admin') }}" @if(request()->routeIs('admin*')) aria-current="page" @endif>إدارة الجولة</a>

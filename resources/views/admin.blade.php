@@ -88,33 +88,44 @@
         <h2 class="mb-0">المشاريع والفرق</h2>
         <span class="muted">{{ $projects->count() }} مشاريع · {{ $teams->count() }} فريق</span>
     </div>
+    <a class="btn btn-outline-secondary" href="{{ route('teams.setup') }}">إدارة الفرق واختيار عدة أعضاء</a>
+</section>
+
     @if($round->status === 'setup')
-        <div class="row g-4 mb-4">
-            <form class="form-stack col-lg-4" method="post" action="{{ route('admin.projects') }}">
+        <div class="project-setup-steps">
+            <section class="panel project-setup-step" id="setup-project">
+                <header><span class="step-index" aria-hidden="true">١</span><div><h3>إضافة مشروع</h3><p>أنشئ المشروع أولًا حتى تقدر تضيف الفرق تحته.</p></div></header>
+            <form class="project-setup-form" method="post" action="{{ route('admin.projects') }}">
                 @csrf
-                <h3>إضافة مشروع</h3>
                 <div><label class="form-label" for="project-name">اسم المشروع</label><input class="form-control" id="project-name" name="name" maxlength="150" required></div>
-                <div><label class="form-label" for="project-description">وصف المشروع</label><textarea class="form-control" id="project-description" name="description" maxlength="3000"></textarea></div>
+                <div><label class="form-label" for="project-description">وصف المشروع <span class="muted">(اختياري)</span></label><textarea class="form-control" id="project-description" name="description" rows="2" maxlength="3000"></textarea></div>
                 <button class="btn btn-orange">حفظ المشروع</button>
             </form>
-            <form class="form-stack col-lg-4" method="post" action="{{ route('admin.teams') }}">
+            </section>
+            <section class="panel project-setup-step" id="setup-team">
+                <header><span class="step-index" aria-hidden="true">٢</span><div><h3>إضافة فريق</h3><p>{{ $projects->isEmpty() ? 'أضف مشروعًا حتى تتفعّل خطوة إضافة فريق.' : 'اختر المشروع والشعبة، ثم سمِّ الفريق.' }}</p></div></header>
+            <form class="project-setup-form" method="post" action="{{ route('admin.teams') }}">
                 @csrf
-                <h3>إضافة فريق</h3>
                 <div><label class="form-label" for="team-project">المشروع</label><select class="form-select" id="team-project" name="project_id" required><option value="">اختر مشروعًا</option>@foreach($projects as $project)<option value="{{ $project->id }}">{{ $project->name }}</option>@endforeach</select></div>
                 <div><label class="form-label" for="team-name">اسم الفريق</label><input class="form-control" id="team-name" name="name" maxlength="150" required></div>
                 <div><label class="form-label" for="team-class">الشعبة</label><select class="form-select" id="team-class" name="class_name" required><option value="A">A</option><option value="B">B</option></select></div>
                 <button class="btn btn-orange" @disabled($projects->isEmpty())>حفظ الفريق</button>
             </form>
-            <form class="form-stack col-lg-4" method="post" action="{{ route('admin.members') }}">
+            </section>
+            <section class="panel project-setup-step" id="setup-member">
+                <header><span class="step-index" aria-hidden="true">٣</span><div><h3>ربط عضو بفريق</h3><p>{{ $teams->isEmpty() || $students->isEmpty() ? 'أضف فريقًا وحساب طالب حتى تتفعّل خطوة ربط العضوية.' : 'اختر الفريق والطالب من نفس الشعبة، ثم حدّد دوره بالمشروع.' }}</p></div></header>
+            <form class="project-setup-form" method="post" action="{{ route('admin.members') }}">
                 @csrf
-                <h3>تعيين طالب لفريق</h3>
                 <div><label class="form-label" for="member-team">الفريق</label><select class="form-select" id="member-team" name="team_id" required><option value="">اختر فريقًا</option>@foreach($teams as $team)<option value="{{ $team->id }}">{{ $team->project }} · {{ $team->name }} ({{ $team->class_name }})</option>@endforeach</select></div>
                 <div><label class="form-label" for="member-student">الطالب</label><select class="form-select" id="member-student" name="user_id" required><option value="">اختر طالبًا</option>@foreach($students as $student)<option value="{{ $student->id }}">{{ $student->name }} ({{ $student->class_name }})</option>@endforeach</select></div>
                 <div><label class="form-label" for="member-role">دوره بالمشروع</label><select class="form-select" id="member-role" name="project_role">@foreach($projectRoles as $key => $label)<option value="{{ $key }}" @selected($key === 'developer')>{{ $label }}</option>@endforeach</select></div>
                 <button class="btn btn-orange" @disabled($teams->isEmpty() || $students->isEmpty())>حفظ العضوية</button>
             </form>
+            </section>
         </div>
     @endif
+<section class="panel project-directory" aria-labelledby="project-directory-title">
+    <h2 id="project-directory-title">استعراض المشاريع والفرق</h2>
     <form method="get" action="{{ route('admin') }}" class="table-filters">
         <input type="hidden" name="section" value="projects">
         <label>اسم الفريق أو العضو<input class="form-control" name="q" type="search" value="{{ $filters['q'] ?? '' }}"></label>
@@ -158,6 +169,19 @@
 @if($section === 'accounts')
 <section class="panel" id="account-settings">
     <h2>الحسابات <small class="muted">({{ $users->total() }})</small></h2>
+    @if($super && $unsentInvites)
+        <div class="privacy-note mb-3">
+            <div>
+                <strong>{{ $unsentInvites }} حساب بانتظار دعوة التفعيل</strong>
+                @if($invitationBaseUrl)
+                    <p>سنرسل رابط تفعيل منفصل إلى بريد كل حساب مدعو.</p>
+                    <form class="mt-2" method="post" action="{{ route('admin.accounts.invite') }}">@csrf<button class="btn btn-orange">إرسال دعوات التفعيل</button></form>
+                @else
+                    <p>اضبط عنوان الموقع في <code>APP_URL</code> على رابط يمكن للطلاب فتحه لتفعيل الإرسال الجماعي.</p>
+                @endif
+            </div>
+        </div>
+    @endif
     <form method="get" action="{{ route('admin') }}" class="table-filters">
         <input type="hidden" name="section" value="accounts">
         <label>الاسم أو البريد<input class="form-control" name="q" type="search" value="{{ $filters['q'] ?? '' }}"></label>

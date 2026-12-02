@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendAccountInvitation;
 use App\Models\User;
 use App\Services\Access;
 use App\Services\DemoBatch;
@@ -79,6 +80,9 @@ class AdministrationController extends Controller
                 ->paginate(12, ['id', 'name', 'email', 'class_name', 'role', 'status'])->withQueryString() : null,
             'students' => $section === 'projects' && $round->status === 'setup'
                 ? User::where('role', 'student')->orderBy('name')->get(['id', 'name', 'class_name']) : collect(),
+            'unsentInvites' => $super && $section === 'accounts'
+                ? User::where('status', 'invited')->whereNull('invitation_sent_at')->count() : 0,
+            'invitationBaseUrl' => $this->invitationBaseUrl(),
             'members' => $members,
             'failed' => $section === 'moderation' && ($filters['status'] ?? null) !== 'flagged'
                 ? DB::table('student_reports')->join('users', 'users.id', '=', 'student_reports.user_id')
@@ -99,6 +103,37 @@ class AdministrationController extends Controller
         $evaluation->open();
 
         return back()->with('notice', 'فُتحت جولة التقييم.');
+    }
+
+    public function inviteAccounts(Evaluation $evaluation)
+    {
+        $baseUrl = $this->invitationBaseUrl();
+        $evaluation->require($baseUrl !== null, 'اضبط APP_URL على عنوان الموقع الذي يستطيع الطلاب فتحه من أجهزتهم.');
+        $count = 0;
+        User::where('status', 'invited')->whereNull('invitation_sent_at')
+            ->select('id')->chunkById(100, function ($accounts) use ($baseUrl, &$count) {
+                foreach ($accounts as $account) {
+                    SendAccountInvitation::dispatch($account->id, $baseUrl)->delay(now()->addSeconds($count * 2));
+                    $count++;
+                }
+            });
+
+        return back()->with('notice', $count ? 'تمت جدولة '.$count.' دعوة للإرسال بالبريد.' : 'لا توجد حسابات مدعوة بانتظار الإرسال.');
+    }
+
+    private function invitationBaseUrl(): ?string
+    {
+        $url = rtrim((string) config('app.url'), '/');
+        $parsed = parse_url($url);
+        $host = strtolower($parsed['host'] ?? '');
+        if (! in_array($parsed['scheme'] ?? '', ['http', 'https'], true) ||
+            $host === '' || $host === 'localhost' || str_starts_with($host, '127.') ||
+            in_array($host, ['0.0.0.0', '[::1]', '[::]'], true) ||
+            isset($parsed['query']) || isset($parsed['fragment']) || isset($parsed['user'])) {
+            return null;
+        }
+
+        return $url;
     }
 
     public function requestDemoReports(DemoBatch $batch, Evaluation $evaluation)

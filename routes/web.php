@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdministrationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\TeamSetupController;
 use App\Http\Controllers\UserImportController;
 use App\Http\Middleware\ActiveAccount;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,9 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AccountController::class, 'logout'])->name('logout');
     Route::middleware(ActiveAccount::class)->group(function () {
+        Route::get('/teams/setup', [TeamSetupController::class, 'index'])->name('teams.setup');
+        Route::post('/teams/setup', [TeamSetupController::class, 'store'])->name('teams.setup.store');
+        Route::delete('/teams/setup/{team}', [TeamSetupController::class, 'destroy'])->whereNumber('team')->name('teams.setup.destroy');
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('/progress', [DashboardController::class, 'status'])->middleware('throttle:30,1,orange-progress')->name('progress');
         Route::post('/evaluations/{assignment}', [DashboardController::class, 'feedback'])->whereNumber('assignment')->middleware('throttle:30,1,orange-feedback')->name('feedback.submit');
@@ -46,6 +50,7 @@ Route::middleware('auth')->group(function () {
             Route::middleware('can:super-admin')->group(function () {
                 Route::post('/demo/reports', [AdministrationController::class, 'requestDemoReports'])->name('admin.demo.reports');
                 Route::post('/accounts', [AdministrationController::class, 'account'])->name('admin.accounts');
+                Route::post('/accounts/invite', [AdministrationController::class, 'inviteAccounts'])->middleware('throttle:1,1,orange-invitations')->name('admin.accounts.invite');
                 Route::post('/accounts/{account}/status', [AdministrationController::class, 'accountStatus'])->whereNumber('account')->name('admin.accounts.status');
                 Route::post('/import/preview', [UserImportController::class, 'preview'])->name('admin.import.preview');
                 Route::get('/import/preview', [UserImportController::class, 'showPreview'])->name('admin.import.show');
