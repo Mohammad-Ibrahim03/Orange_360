@@ -2,13 +2,18 @@
 @section('title', 'إدارة الجولة · أثر الفريق')
 @section('content')
 @php($roles = \App\Services\Access::ROLES)
-<header class="workspace-heading"><div><p class="eyebrow mb-1">التقييمات والتحليل</p><h1 class="mb-0">إدارة الجولة</h1></div></header>
+<header class="workspace-heading"><div><p class="eyebrow mb-1">فرع {{ config('orange360.branch') === 'irbid' ? 'إربد' : 'عمّان' }} · التقييمات والتحليل</p><h1 class="mb-0">إدارة الجولة</h1></div></header>
 <nav class="admin-sections" aria-label="أقسام إدارة الجولة">
     @foreach($sections as $key => $label)
         <a href="{{ route('admin', ['section' => $key]) }}" @if($section === $key) aria-current="page" @endif>{{ $label }} @if($key === 'moderation' && ($status['needsReview'] + $status['failed']))<strong>{{ $status['needsReview'] + $status['failed'] }}</strong>@endif</a>
     @endforeach
 </nav>
 @if($section === 'round')
+<section class="dashboard-metrics" aria-label="إحصائيات الفرع">
+    @foreach($branchMetrics as $label => $value)
+        <div class="metric-card"><span>{{ $label }}</span><strong dir="ltr">{{ $value }}</strong></div>
+    @endforeach
+</section>
 <div data-progress="{{ route('progress') }}" data-initial="{{ json_encode($status) }}">
     @include('partials.admin-progress')
 </div>
@@ -249,7 +254,7 @@
 
 @if($section === 'thanks')
 <section class="panel" id="thanks-settings">
-    <h2>صفحة شكر الطلاب</h2>
+    <h2>صفحة الشكر</h2>
     <form class="form-stack" method="post" action="{{ route('admin.content') }}">
         @csrf
         <div><label class="form-label" for="thanks-text">نص الشكر</label><textarea class="form-control" id="thanks-text" name="thanks" rows="5" maxlength="4000" required>{{ old('thanks', $content->thanks) }}</textarea></div>

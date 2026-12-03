@@ -38,16 +38,19 @@ class Evaluation
     public function open(): void
     {
         $this->setup(function () {
-            $projectIds = DB::table('projects')->orderBy('id')->pluck('id');
-            $projects = $projectIds->count();
-            $students = DB::table('users')->where('role', 'student')->where('status', '!=', 'suspended')->pluck('id');
-            $this->require($projects > 0 && $students->isNotEmpty(), 'أضف المشاريع والطلاب أولًا.');
+            $projects = DB::table('projects')->orderBy('id')->get(['id', 'class_name']);
+            $students = DB::table('users')->where('role', 'student')->where('status', '!=', 'suspended')->get(['id', 'class_name']);
+            $this->require($projects->isNotEmpty() && $students->isNotEmpty(), 'أضف المشاريع والطلاب أولًا.');
 
-            $groups = DB::table('team_members')->whereIn('user_id', $students)->get()->groupBy('team_id');
-            $counts = array_fill_keys($students->all(), 0);
-            $projectsPerStudent = $groups->flatten(1)->countBy('user_id');
+            $members = DB::table('team_members')->whereIn('user_id', $students->pluck('id'))->get();
+            $groups = $members->groupBy('team_id');
+            $counts = array_fill_keys($students->pluck('id')->all(), 0);
+            $projectsPerStudent = $members->groupBy('user_id');
             foreach ($students as $student) {
-                $this->require($projectsPerStudent->get($student) === $projects, 'كل طالب بحاجة إلى فريق في كل مشروع.');
+                $expected = $projects->filter(fn ($project) => $project->class_name === null || $project->class_name === $student->class_name)->pluck('id');
+                $actual = $projectsPerStudent->get($student->id, collect())->pluck('project_id');
+                $this->require($expected->isNotEmpty() && $expected->sort()->values()->all() === $actual->sort()->values()->all(),
+                    'كل طالب بحاجة إلى فريق في كل مشروع تابع لشعبته.');
             }
 
             foreach ($groups as $members) {
@@ -74,10 +77,10 @@ class Evaluation
             foreach ($counts as $student => $expected) {
                 DB::table('student_reports')->insert(['user_id' => $student, 'expected_count' => $expected]);
             }
-            foreach ($projectIds as $project) {
-                foreach (['A', 'B'] as $class) {
+            foreach ($projects as $project) {
+                foreach ($project->class_name ? [$project->class_name] : ['A', 'B'] as $class) {
                     DB::table('class_reports')->insert([
-                        'project_id' => $project, 'class_name' => $class, 'statistics' => '{}',
+                        'project_id' => $project->id, 'class_name' => $class, 'statistics' => '{}',
                     ]);
                 }
             }

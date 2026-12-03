@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdministrationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\CoachWorkspaceController;
 use App\Http\Controllers\TeamSetupController;
 use App\Http\Controllers\UserImportController;
 use App\Http\Middleware\ActiveAccount;
@@ -24,6 +25,14 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AccountController::class, 'logout'])->name('logout');
     Route::middleware(ActiveAccount::class)->group(function () {
+        Route::post('/admin/import/preview', [UserImportController::class, 'preview'])->name('admin.import.preview');
+        Route::get('/admin/import/preview', [UserImportController::class, 'showPreview'])->name('admin.import.show');
+        Route::post('/admin/import/commit', [UserImportController::class, 'commit'])->name('admin.import.commit');
+        Route::get('/coach', [CoachWorkspaceController::class, 'index'])->name('coach.workspace');
+        Route::post('/coach/students', [CoachWorkspaceController::class, 'addStudent'])->name('coach.students');
+        Route::post('/coach/projects', [CoachWorkspaceController::class, 'addProject'])->name('coach.projects');
+        Route::post('/coach/students/{student}/advice', [CoachWorkspaceController::class, 'advise'])->whereNumber('student')->middleware('throttle:20,1,coach-advice')->name('coach.advise');
+        Route::get('/coach-advice', [CoachWorkspaceController::class, 'inbox'])->name('coach.advice');
         Route::get('/teams/setup', [TeamSetupController::class, 'index'])->name('teams.setup');
         Route::post('/teams/setup', [TeamSetupController::class, 'store'])->name('teams.setup.store');
         Route::delete('/teams/setup/{team}', [TeamSetupController::class, 'destroy'])->whereNumber('team')->name('teams.setup.destroy');
@@ -52,9 +61,6 @@ Route::middleware('auth')->group(function () {
                 Route::post('/accounts', [AdministrationController::class, 'account'])->name('admin.accounts');
                 Route::post('/accounts/invite', [AdministrationController::class, 'inviteAccounts'])->middleware('throttle:1,1,orange-invitations')->name('admin.accounts.invite');
                 Route::post('/accounts/{account}/status', [AdministrationController::class, 'accountStatus'])->whereNumber('account')->name('admin.accounts.status');
-                Route::post('/import/preview', [UserImportController::class, 'preview'])->name('admin.import.preview');
-                Route::get('/import/preview', [UserImportController::class, 'showPreview'])->name('admin.import.show');
-                Route::post('/import/commit', [UserImportController::class, 'commit'])->name('admin.import.commit');
                 Route::post('/reviewer/{feedback}', [AdministrationController::class, 'reviewer'])->whereNumber('feedback')->name('admin.reviewer');
                 Route::post('/content', [AdministrationController::class, 'content'])->name('admin.content');
             });

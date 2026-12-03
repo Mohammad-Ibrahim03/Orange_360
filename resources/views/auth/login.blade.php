@@ -9,6 +9,7 @@
 </section>
 <section class="panel auth-panel">
     <h1>تسجيل الدخول</h1>
+    <p class="muted">فرع {{ config('orange360.branch') === 'irbid' ? 'إربد' : 'عمّان' }}</p>
     <form class="form-stack" method="post" action="{{ route('login') }}">
         @csrf
         <div><label class="form-label" for="email">البريد الإلكتروني</label><input class="form-control" id="email" name="email" type="email" dir="ltr" value="{{ old('email') }}" autocomplete="username" required autofocus></div>

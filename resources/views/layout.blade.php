@@ -25,6 +25,11 @@
             @auth
                 @php($viewer = auth()->user())
                 <a href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>نظرة عامة</a>
+                @if($viewer->role === 'coach')
+                    <a href="{{ route('coach.workspace') }}" @if(request()->routeIs('coach.workspace')) aria-current="page" @endif>مساحة الكوتش</a>
+                @elseif($viewer->role === 'student')
+                    <a href="{{ route('coach.advice') }}" @if(request()->routeIs('coach.advice')) aria-current="page" @endif>نصائح الكوتش</a>
+                @endif
                 @if($viewer->role !== 'super_admin')
                     <a href="{{ route('appreciation') }}" @if(request()->routeIs('appreciation')) aria-current="page" @endif>رسائل الشكر</a>
                 @endif
@@ -36,7 +41,12 @@
                     <a href="{{ route('admin') }}" @if(request()->routeIs('admin*')) aria-current="page" @endif>إدارة الجولة</a>
                 @endcan
             @endauth
-            <a href="{{ route('thanks') }}" @if(request()->routeIs('thanks')) aria-current="page" @endif>شكر للطلاب</a>
+            <a href="{{ route('thanks') }}" @if(request()->routeIs('thanks')) aria-current="page" @endif>صفحة الشكر</a>
+            @if(config('orange360.irbid_database'))
+                <a href="{{ route(auth()->check() ? 'dashboard' : 'login', ['academy' => config('orange360.branch') === 'irbid' ? 'amman' : 'irbid']) }}">
+                    تبديل إلى {{ config('orange360.branch') === 'irbid' ? 'عمّان' : 'إربد' }}
+                </a>
+            @endif
         </nav>
         <div class="nav-actions">
             <button type="button" class="icon-button" data-theme-toggle aria-pressed="false" aria-label="المظهر الداكن" title="المظهر الداكن">

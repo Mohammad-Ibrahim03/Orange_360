@@ -337,6 +337,40 @@ class Orange360Test extends TestCase
         Notification::assertNothingSentTo($coach);
     }
 
+    public function test_coach_import_and_named_advice_stay_in_their_class(): void
+    {
+        $this->withoutVite();
+        $coach = $this->account('coach', 'B');
+        $student = $this->account('student', 'B');
+        $other = $this->account('student', 'A');
+        $file = UploadedFile::fake()->createWithContent('students.csv', "name,email\nNew Student,new@example.test\n");
+
+        $this->actingAs($coach)->post(route('admin.import.preview'), ['file' => $file])->assertOk()->assertSee('New Student');
+        $this->post(route('admin.import.commit'), ['token' => session('import.id')])->assertRedirect(route('coach.workspace'));
+        $this->assertDatabaseHas('users', ['email' => 'new@example.test', 'role' => 'student', 'class_name' => 'B']);
+        $this->post(route('coach.projects'), ['name' => 'Section project'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('projects', ['name' => 'Section project', 'class_name' => 'B']);
+        $this->get(route('coach.workspace'))->assertOk()->assertDontSee($other->email);
+        $message = 'Try explaining the design decision with a specific example.';
+        $this->post(route('coach.advise', $other), compact('message'))->assertForbidden();
+        $this->post(route('coach.advise', $student), compact('message'))->assertSessionHasNoErrors();
+        $this->actingAs($student)->get(route('coach.advice'))->assertOk()->assertSee($coach->name)->assertSee($message);
+        $this->actingAs($other)->get(route('coach.advice'))->assertOk()->assertDontSee($message);
+    }
+
+    public function test_a_class_project_with_seven_students_creates_forty_two_assignments(): void
+    {
+        $project = DB::table('projects')->insertGetId(['name' => 'Irbid project', 'class_name' => 'B']);
+        $team = DB::table('teams')->insertGetId(['project_id' => $project, 'name' => 'Irbid team', 'class_name' => 'B']);
+        foreach (User::factory()->count(7)->create(['role' => 'student', 'status' => 'active', 'class_name' => 'B']) as $student) {
+            DB::table('team_members')->insert(['project_id' => $project, 'team_id' => $team, 'user_id' => $student->id, 'project_role' => 'developer']);
+        }
+        app(Evaluation::class)->open();
+        $this->assertDatabaseCount('feedback_private', 42);
+        $this->assertSame(7, DB::table('student_reports')->where('expected_count', 6)->count());
+        $this->assertDatabaseCount('class_reports', 1);
+    }
+
     private function account(string $role, ?string $class = null): User
     {
         return User::factory()->create(['role' => $role, 'status' => 'active', 'class_name' => $class]);

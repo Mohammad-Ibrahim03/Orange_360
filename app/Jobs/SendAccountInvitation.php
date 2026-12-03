@@ -18,7 +18,7 @@ class SendAccountInvitation implements ShouldQueue, ShouldBeUnique
     public int $timeout = 40;
     public int $uniqueFor = 1800;
 
-    public function __construct(public int $accountId, public string $baseUrl) {}
+    public function __construct(public int $accountId, public string $baseUrl, public string $branch = 'amman') {}
 
     public function uniqueId(): string
     {
@@ -40,7 +40,9 @@ class SendAccountInvitation implements ShouldQueue, ShouldBeUnique
         $result = Password::sendResetLink(
             ['email' => $account->email, fn ($query) => $query->where('status', 'invited')->whereNull('invitation_sent_at')],
             function (User $user, string $token) {
-                $link = $this->baseUrl.'/account/reset/'.rawurlencode($token).'?'.http_build_query(['email' => $user->email]);
+                $link = $this->baseUrl.'/account/reset/'.rawurlencode($token).'?'.http_build_query([
+                    'email' => $user->email, 'academy' => $this->branch,
+                ]);
                 $user->notify(new AccountInvitation($link));
                 $user->forceFill(['invitation_sent_at' => now()])->save();
             },

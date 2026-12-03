@@ -1,9 +1,9 @@
 @extends('layout')
-@section('title', 'شكر للطلاب · أثر الفريق')
+@section('title', 'شكر لكل المشاركين · أثر الفريق')
 @section('content')
 <article class="thanks-editorial">
     <header class="thanks-banner" style="--thanks-image: url('{{ asset('images/student-appreciation.webp') }}')">
-        <p class="eyebrow">إلى طلاب أكاديمية أورنج</p>
+        <p class="eyebrow">إلى كل من ساهم في رحلة أكاديمية أورنج</p>
         <h1>شكرًا لكم<span>.</span></h1>
     </header>
     <div class="thanks-letter">

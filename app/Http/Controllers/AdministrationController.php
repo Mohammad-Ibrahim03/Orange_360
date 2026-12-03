@@ -66,6 +66,13 @@ class AdministrationController extends Controller
             'sections' => $sections,
             'status' => $evaluation->progress($request->user(), $round),
             'round' => $round,
+            'branchMetrics' => $section === 'round' ? [
+                'طلاب الفرع' => User::where('role', 'student')->count(),
+                'كوتشات الفرع' => User::where('role', 'coach')->count(),
+                'المشاريع' => DB::table('projects')->count(),
+                'الفرق' => DB::table('teams')->count(),
+                'التقييمات المستلمة' => DB::table('feedback_private')->whereNotNull('feedback_id')->count().' / '.DB::table('feedback_private')->count(),
+            ] : [],
             'projects' => $section === 'projects' ? DB::table('projects')->orderBy('name')->get() : collect(),
             'teams' => $teams,
             'visibleTeams' => $paginatedTeams->getCollection()->groupBy('project_id'),
@@ -113,7 +120,7 @@ class AdministrationController extends Controller
         User::where('status', 'invited')->whereNull('invitation_sent_at')
             ->select('id')->chunkById(100, function ($accounts) use ($baseUrl, &$count) {
                 foreach ($accounts as $account) {
-                    SendAccountInvitation::dispatch($account->id, $baseUrl)->delay(now()->addSeconds($count * 2));
+                    SendAccountInvitation::dispatch($account->id, $baseUrl, config('orange360.branch'))->delay(now()->addSeconds($count * 2));
                     $count++;
                 }
             });
@@ -175,6 +182,8 @@ class AdministrationController extends Controller
             'class_name' => 'required|in:A,B',
         ]);
         $evaluation->setup(function () use ($data, $evaluation) {
+            $projectClass = DB::table('projects')->where('id', $data['project_id'])->value('class_name');
+            $evaluation->require(! $projectClass || $projectClass === $data['class_name'], 'هذا المشروع تابع لشعبة ثانية.');
             $evaluation->require(! DB::table('teams')->where($data)->exists(), 'الفريق موجود مسبقًا.');
             DB::table('teams')->insert($data);
         });

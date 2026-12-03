@@ -21,6 +21,7 @@ class UserImportController extends Controller
 {
     public function preview(Request $request)
     {
+        $coachClass = $this->coachClass($request);
         $file = $request->validate(['file' => 'required|file|extensions:xlsx,csv|max:1024'])['file'];
         $type = strtolower($file->getClientOriginalExtension());
         $reader = IOFactory::createReader($type === 'xlsx' ? 'Xlsx' : 'Csv');
@@ -57,7 +58,8 @@ class UserImportController extends Controller
         $header = array_map(fn ($value) => strtolower(trim((string) $value, "\xEF\xBB\xBF \t\r\n")), array_shift($rows) ?? []);
         $roles = array_diff(array_keys(Access::ROLES), ['super_admin']);
         abort_unless(count($header) === 4, 422);
-        if ($header !== ['name', 'email', 'role', 'class_name'] || count($rows) > 200) {
+        $compact = $coachClass && $header === ['name', 'email', '', ''];
+        if ((! $compact && $header !== ['name', 'email', 'role', 'class_name']) || count($rows) > 200) {
             throw ValidationException::withMessages(['file' => 'الأعمدة المطلوبة بالترتيب name, email, role, class_name والحد الأقصى 200 صف.']);
         }
 
@@ -72,11 +74,16 @@ class UserImportController extends Controller
             [$name, $email, $role, $class] = $values;
             $email = Str::lower($email);
             $role = Str::lower($role);
+            if ($compact) {
+                $role = 'student';
+                $class = $coachClass;
+            }
             $class = in_array($role, ['student', 'coach'], true) ? Str::upper($class) : null;
             $data = ['name' => $name, 'email' => $email, 'role' => $role, 'class_name' => $class];
             $validation = Validator::make($data, [
                 'name' => 'required|string|max:150', 'email' => 'required|email|max:255',
-                'role' => ['required', Rule::in($roles)], 'class_name' => 'nullable|required_if:role,student,coach|in:A,B',
+                'role' => ['required', Rule::in($coachClass ? ['student'] : $roles)],
+                'class_name' => ['nullable', 'required_if:role,student,coach', Rule::in($coachClass ? [$coachClass] : ['A', 'B'])],
             ]);
             $state = $validation->fails() ? 'invalid' : (($existing->has($email) || isset($seen[$email])) ? 'duplicate' : 'new');
             if ($state === 'new') {
@@ -88,6 +95,7 @@ class UserImportController extends Controller
         $id = Str::random(32);
         $request->session()->put('import', [
             'id' => $id, 'name' => Str::limit($file->getClientOriginalName(), 240, ''), 'rows' => $preview,
+            'account' => $request->user()->id, 'class' => $coachClass,
         ]);
 
         return $this->showPreview($request);
@@ -95,8 +103,9 @@ class UserImportController extends Controller
 
     public function showPreview(Request $request)
     {
+        $coachClass = $this->coachClass($request);
         $preview = $request->session()->get('import');
-        abort_unless($preview, 404);
+        abort_unless($preview && ($preview['account'] ?? null) === $request->user()->id && $preview['class'] === $coachClass, 404);
         $filters = $request->validate(['q' => 'nullable|string|max:120', 'state' => 'nullable|in:new,duplicate,invalid']);
         $rows = collect($preview['rows'])->filter(fn ($row) =>
             (empty($filters['state']) || $row['state'] === $filters['state'])
@@ -106,13 +115,15 @@ class UserImportController extends Controller
             'path' => route('admin.import.show'), 'query' => $filters,
         ]);
 
-        return view('import', ['rows' => $pagination, 'token' => $preview['id'], 'filters' => $filters, 'total' => count($preview['rows'])]);
+        return view('import', ['rows' => $pagination, 'token' => $preview['id'], 'filters' => $filters, 'total' => count($preview['rows']), 'coachImport' => $coachClass !== null]);
     }
 
     public function commit(Request $request, Evaluation $evaluation)
     {
+        $coachClass = $this->coachClass($request);
         $preview = $request->session()->get('import');
-        abort_unless($preview && hash_equals($preview['id'], (string) $request->input('token')), 419);
+        abort_unless($preview && ($preview['account'] ?? null) === $request->user()->id && $preview['class'] === $coachClass
+            && hash_equals($preview['id'], (string) $request->input('token')), 419);
         // Invited accounts can authenticate only after the activation link replaces this credential.
         $placeholder = Hash::make(Str::random(64));
         $evaluation->setup(function () use ($request, $preview, $placeholder) {
@@ -144,7 +155,18 @@ class UserImportController extends Controller
         });
         $request->session()->forget('import');
 
-        return redirect()->route('admin')->with('notice', 'تم حفظ نتيجة الاستيراد.');
+        return redirect()->route($coachClass ? 'coach.workspace' : 'admin')->with('notice', 'تم حفظ نتيجة الاستيراد.');
+    }
+
+    private function coachClass(Request $request): ?string
+    {
+        $user = $request->user();
+        if ($user->role === 'super_admin') {
+            return null;
+        }
+        abort_unless($user->role === 'coach' && $user->class_name, 403);
+
+        return $user->class_name;
     }
 
     private function checkArchive(string $path): void

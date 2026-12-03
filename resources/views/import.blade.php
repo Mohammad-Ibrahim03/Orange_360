@@ -28,7 +28,7 @@
     @csrf
     <input type="hidden" name="token" value="{{ $token }}">
     <button class="btn btn-orange" @disabled($total === 0)>تأكيد الاستيراد لكل الصفوف</button>
-    <a class="btn btn-outline-secondary" href="{{ route('admin') }}">رجوع</a>
+    <a class="btn btn-outline-secondary" href="{{ $coachImport ? route('coach.workspace') : route('admin', ['section' => 'accounts']) }}">رجوع</a>
 </form>
 @endsection
 

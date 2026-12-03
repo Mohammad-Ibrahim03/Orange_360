@@ -210,6 +210,9 @@ a.metric-card:hover { border-color: var(--orange-accent); color: var(--orange-li
     text-decoration: none;
 }
 .message-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-3); }
+.coach-setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); }
+.coach-setup-grid .panel { margin: 0; }
+.coach-setup-grid form { height: auto; }
 .inbox-heading, .message-grid { margin-bottom: var(--space-3); }
 .message-card time { display: block; font-size: .875rem; }
 .message-card p { margin-top: var(--space-1); line-height: 1.8; }
@@ -493,6 +496,9 @@ a.metric-card:hover { border-color: var(--orange-accent); color: var(--orange-li
 .impact-editorial .impact-copy { padding: var(--space-6); }
 .impact-editorial .eyebrow { color: #f7bd88; }
 .impact-editorial .impact-lead { color: #e3e4db; }
+.impact-intro { display: grid; gap: var(--space-2); }
+.impact-report-note { max-width: 42ch; margin: 0; color: #e3e4db; }
+.impact-report-note strong { color: #ffd2a5; }
 .impact-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 .btn-hero-secondary {
     --bs-btn-color: #fff8f0;

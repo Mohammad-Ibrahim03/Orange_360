@@ -26,7 +26,8 @@ class TeamSetupController extends Controller
         return view('team-setup', [
             'round' => DB::table('evaluation_rounds')->find(1), 'teams' => $teams, 'coach' => $coach,
             'class' => $class, 'filters' => $filters,
-            'projects' => DB::table('projects')->orderBy('name')->pluck('name', 'id'),
+            'projects' => DB::table('projects')->when($coach, fn ($query) => $query->where(fn ($project) => $project
+                ->whereNull('class_name')->orWhere('class_name', $class)))->orderBy('name')->pluck('name', 'id'),
             'students' => User::where('role', 'student')->where('status', '!=', 'suspended')
                 ->when($coach, fn ($query) => $query->where('class_name', $class))
                 ->orderBy('name')->get(['id', 'name', 'class_name']),
@@ -51,6 +52,8 @@ class TeamSetupController extends Controller
         $class = $coach ? $request->user()->class_name : $data['class_name'];
         $evaluation->setup(function () use ($data, $class, $evaluation) {
             $project = (int) $data['project_id'];
+            $projectClass = DB::table('projects')->where('id', $project)->value('class_name');
+            $evaluation->require(! $projectClass || $projectClass === $class, 'هذا المشروع تابع لشعبة ثانية.');
             $students = array_map('intval', $data['students'] ?? []);
             $scrum = (int) ($data['scrum_master'] ?? 0);
             $owner = (int) ($data['product_owner'] ?? 0);

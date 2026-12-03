@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Services\Access;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -26,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        ResetPassword::createUrlUsing(fn (User $user, string $token) => route('password.reset', [
+            'token' => $token, 'email' => $user->email, 'academy' => config('orange360.branch'),
+        ]));
         Gate::define('administration', fn (User $user) => Access::leads($user));
         Gate::define('super-admin', fn (User $user) => $user->role === 'super_admin');
 
